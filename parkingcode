@@ -1,0 +1,380 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Smart Parking Management System</title>
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body {
+            margin: 0;
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Oxygen', 'Ubuntu', 'Cantarell', 'Fira Sans', 'Droid Sans', 'Helvetica Neue', sans-serif;
+        }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect } = React;
+
+        // Icon Components (replacing lucide-react)
+        const CarIcon = () => (
+            <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                <path d="M14 16H9m10 0h3v-3.15a1 1 0 0 0-.84-.99L16 11l-2.7-3.6a1 1 0 0 0-.8-.4H5.24a2 2 0 0 0-1.8 1.1l-.8 1.63A6 6 0 0 0 2 12.42V16h2" />
+                <circle cx="6.5" cy="16.5" r="2.5" />
+                <circle cx="16.5" cy="16.5" r="2.5" />
+            </svg>
+        );
+
+        const QrCodeIcon = () => (
+            <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                <rect width="5" height="5" x="3" y="3" rx="1" />
+                <rect width="5" height="5" x="16" y="3" rx="1" />
+                <rect width="5" height="5" x="3" y="16" rx="1" />
+                <path d="M21 16h-3a2 2 0 0 0-2 2v3M21 21v.01M12 7v3a2 2 0 0 1-2 2H7M3 12h.01M12 3h.01M12 16v.01M16 12h1M21 12v.01M12 21v-1" />
+            </svg>
+        );
+
+        const CheckCircleIcon = () => (
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" />
+                <path d="m9 11 3 3L22 4" />
+            </svg>
+        );
+
+        const XCircleIcon = () => (
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                <circle cx="12" cy="12" r="10" />
+                <path d="m15 9-6 6M9 9l6 6" />
+            </svg>
+        );
+
+        const DollarSignIcon = () => (
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                <line x1="12" x2="12" y1="2" y2="22" />
+                <path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6" />
+            </svg>
+        );
+
+        const ParkingSystem = () => {
+            const [spots, setSpots] = useState([]);
+            const [vehicleNo, setVehicleNo] = useState('');
+            const [action, setAction] = useState('entry');
+            const [currentBooking, setCurrentBooking] = useState(null);
+            const [showFare, setShowFare] = useState(null);
+            const [error, setError] = useState('');
+
+            const TOTAL_SPOTS = 20;
+            const RATE_PER_HOUR = 50;
+
+            useEffect(() => {
+                loadParkingData();
+            }, []);
+
+            const loadParkingData = () => {
+                try {
+                    const stored = localStorage.getItem('parking-spots');
+                    if (stored) {
+                        setSpots(JSON.parse(stored));
+                    } else {
+                        const initialSpots = Array.from({ length: TOTAL_SPOTS }, (_, i) => ({
+                            id: i + 1,
+                            occupied: false,
+                            vehicleNo: null,
+                            entryTime: null
+                        }));
+                        setSpots(initialSpots);
+                        localStorage.setItem('parking-spots', JSON.stringify(initialSpots));
+                    }
+                } catch (err) {
+                    console.error('Error loading data:', err);
+                    const initialSpots = Array.from({ length: TOTAL_SPOTS }, (_, i) => ({
+                        id: i + 1,
+                        occupied: false,
+                        vehicleNo: null,
+                        entryTime: null
+                    }));
+                    setSpots(initialSpots);
+                }
+            };
+
+            const saveParkingData = (updatedSpots) => {
+                try {
+                    localStorage.setItem('parking-spots', JSON.stringify(updatedSpots));
+                } catch (err) {
+                    console.error('Failed to save parking data:', err);
+                }
+            };
+
+            const getNextFreeSpot = () => {
+                return spots.find(spot => !spot.occupied);
+            };
+
+            const calculateFare = (entryTime) => {
+                const exitTime = new Date();
+                const entry = new Date(entryTime);
+                const diffMs = exitTime - entry;
+                const diffHours = diffMs / (1000 * 60 * 60);
+                const hours = Math.ceil(diffHours);
+                const fare = hours * RATE_PER_HOUR;
+
+                return {
+                    hours: diffHours.toFixed(2),
+                    billedHours: hours,
+                    fare: fare,
+                    entryTime: entry.toLocaleString(),
+                    exitTime: exitTime.toLocaleString()
+                };
+            };
+
+            const handleBookSpot = () => {
+                if (!vehicleNo.trim()) {
+                    setError('Please enter vehicle number');
+                    return;
+                }
+
+                const existingSpot = spots.find(s => s.vehicleNo === vehicleNo.toUpperCase());
+                if (existingSpot) {
+                    setError('This vehicle is already parked in spot ' + existingSpot.id);
+                    return;
+                }
+
+                const freeSpot = getNextFreeSpot();
+                if (!freeSpot) {
+                    setError('Sorry, parking is full!');
+                    return;
+                }
+
+                const updatedSpots = spots.map(spot => {
+                    if (spot.id === freeSpot.id) {
+                        return {
+                            ...spot,
+                            occupied: true,
+                            vehicleNo: vehicleNo.toUpperCase(),
+                            entryTime: new Date().toISOString()
+                        };
+                    }
+                    return spot;
+                });
+
+                setSpots(updatedSpots);
+                saveParkingData(updatedSpots);
+                setCurrentBooking({
+                    spotId: freeSpot.id,
+                    vehicleNo: vehicleNo.toUpperCase(),
+                    entryTime: new Date().toLocaleString()
+                });
+                setVehicleNo('');
+                setError('');
+            };
+
+            const handleExit = () => {
+                if (!vehicleNo.trim()) {
+                    setError('Please enter vehicle number');
+                    return;
+                }
+
+                const parkedSpot = spots.find(s => s.vehicleNo === vehicleNo.toUpperCase() && s.occupied);
+
+                if (!parkedSpot) {
+                    setError('Vehicle not found in parking area');
+                    return;
+                }
+
+                const fareDetails = calculateFare(parkedSpot.entryTime);
+
+                const updatedSpots = spots.map(spot => {
+                    if (spot.id === parkedSpot.id) {
+                        return {
+                            ...spot,
+                            occupied: false,
+                            vehicleNo: null,
+                            entryTime: null
+                        };
+                    }
+                    return spot;
+                });
+
+                setSpots(updatedSpots);
+                saveParkingData(updatedSpots);
+                setShowFare({
+                    ...fareDetails,
+                    spotId: parkedSpot.id,
+                    vehicleNo: vehicleNo.toUpperCase()
+                });
+                setVehicleNo('');
+                setCurrentBooking(null);
+                setError('');
+            };
+
+            const occupiedSpots = spots.filter(s => s.occupied).length;
+            const freeSpots = TOTAL_SPOTS - occupiedSpots;
+
+            return (
+                <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100 p-4">
+                    <div className="max-w-6xl mx-auto">
+                        {/* Header */}
+                        <div className="bg-white rounded-lg shadow-lg p-6 mb-6">
+                            <div className="flex items-center justify-between mb-4">
+                                <div className="flex items-center gap-3">
+                                    <div className="text-indigo-600"><CarIcon /></div>
+                                    <h1 className="text-3xl font-bold text-gray-800">Smart Parking System</h1>
+                                </div>
+                                <div className="text-indigo-600"><QrCodeIcon /></div>
+                            </div>
+
+                            <div className="grid grid-cols-2 gap-4 mt-4">
+                                <div className="bg-green-50 p-4 rounded-lg border-2 border-green-200">
+                                    <p className="text-sm text-gray-600">Available Spots</p>
+                                    <p className="text-3xl font-bold text-green-600">{freeSpots}</p>
+                                </div>
+                                <div className="bg-red-50 p-4 rounded-lg border-2 border-red-200">
+                                    <p className="text-sm text-gray-600">Occupied Spots</p>
+                                    <p className="text-3xl font-bold text-red-600">{occupiedSpots}</p>
+                                </div>
+                            </div>
+                        </div>
+
+                        {/* Action Selector */}
+                        <div className="bg-white rounded-lg shadow-lg p-6 mb-6">
+                            <div className="flex gap-4 mb-6">
+                                <button
+                                    onClick={() => {
+                                        setAction('entry');
+                                        setShowFare(null);
+                                        setCurrentBooking(null);
+                                        setError('');
+                                    }}
+                                    className={`flex-1 py-3 px-4 rounded-lg font-semibold transition-all ${action === 'entry' ? 'bg-indigo-600 text-white shadow-md' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'}`}
+                                >
+                                    Entry / Book Spot
+                                </button>
+                                <button
+                                    onClick={() => {
+                                        setAction('exit');
+                                        setShowFare(null);
+                                        setCurrentBooking(null);
+                                        setError('');
+                                    }}
+                                    className={`flex-1 py-3 px-4 rounded-lg font-semibold transition-all ${action === 'exit' ? 'bg-indigo-600 text-white shadow-md' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'}`}
+                                >
+                                    Exit / Pay
+                                </button>
+                            </div>
+
+                            <div className="space-y-4">
+                                <div>
+                                    <label className="block text-sm font-medium text-gray-700 mb-2">Vehicle Number</label>
+                                    <input
+                                        type="text"
+                                        value={vehicleNo}
+                                        onChange={(e) => setVehicleNo(e.target.value.toUpperCase())}
+                                        placeholder="e.g., KL01AB1234"
+                                        className="w-full px-4 py-3 border-2 border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 text-lg"
+                                    />
+                                </div>
+
+                                {error && (
+                                    <div className="bg-red-50 border-2 border-red-200 text-red-700 px-4 py-3 rounded-lg flex items-center gap-2">
+                                        <XCircleIcon />
+                                        {error}
+                                    </div>
+                                )}
+
+                                <button
+                                    onClick={action === 'entry' ? handleBookSpot : handleExit}
+                                    className="w-full bg-indigo-600 text-white py-3 px-6 rounded-lg font-semibold hover:bg-indigo-700 transition-colors shadow-md"
+                                >
+                                    {action === 'entry' ? 'Book Parking Spot' : 'Exit & Calculate Fare'}
+                                </button>
+                            </div>
+
+                            {/* Success Messages */}
+                            {currentBooking && (
+                                <div className="mt-6 bg-green-50 border-2 border-green-200 rounded-lg p-6">
+                                    <div className="flex items-center gap-2 mb-3">
+                                        <div className="text-green-600"><CheckCircleIcon /></div>
+                                        <h3 className="text-lg font-bold text-green-800">Booking Confirmed!</h3>
+                                    </div>
+                                    <div className="space-y-2 text-gray-700">
+                                        <p><span className="font-semibold">Spot Number:</span> {currentBooking.spotId}</p>
+                                        <p><span className="font-semibold">Vehicle:</span> {currentBooking.vehicleNo}</p>
+                                        <p><span className="font-semibold">Entry Time:</span> {currentBooking.entryTime}</p>
+                                        <p className="text-sm text-gray-600 mt-3">Rate: ₹{RATE_PER_HOUR}/hour</p>
+                                    </div>
+                                </div>
+                            )}
+
+                            {showFare && (
+                                <div className="mt-6 bg-blue-50 border-2 border-blue-200 rounded-lg p-6">
+                                    <div className="flex items-center gap-2 mb-4">
+                                        <div className="text-blue-600"><DollarSignIcon /></div>
+                                        <h3 className="text-lg font-bold text-blue-800">Parking Summary</h3>
+                                    </div>
+                                    <div className="space-y-3 text-gray-700">
+                                        <p><span className="font-semibold">Vehicle:</span> {showFare.vehicleNo}</p>
+                                        <p><span className="font-semibold">Spot:</span> {showFare.spotId}</p>
+                                        <div className="border-t pt-3">
+                                            <p className="text-sm"><span className="font-semibold">Entry:</span> {showFare.entryTime}</p>
+                                            <p className="text-sm"><span className="font-semibold">Exit:</span> {showFare.exitTime}</p>
+                                        </div>
+                                        <div className="border-t pt-3">
+                                            <p><span className="font-semibold">Duration:</span> {showFare.hours} hours</p>
+                                            <p><span className="font-semibold">Billed:</span> {showFare.billedHours} hour(s)</p>
+                                        </div>
+                                        <div className="bg-blue-100 p-4 rounded-lg mt-4">
+                                            <p className="text-2xl font-bold text-blue-800">Total Fare: ₹{showFare.fare}</p>
+                                        </div>
+                                    </div>
+                                </div>
+                            )}
+                        </div>
+
+                        {/* Parking Grid */}
+                        <div className="bg-white rounded-lg shadow-lg p-6">
+                            <h2 className="text-xl font-bold text-gray-800 mb-4">Parking Layout</h2>
+                            <div className="grid grid-cols-5 gap-3">
+                                {spots.map(spot => (
+                                    <div
+                                        key={spot.id}
+                                        className={`p-4 rounded-lg border-2 text-center transition-all ${spot.occupied ? 'bg-red-50 border-red-300' : 'bg-green-50 border-green-300'}`}
+                                    >
+                                        <p className="font-bold text-lg">{spot.id}</p>
+                                        <p className="text-xs mt-1">
+                                            {spot.occupied ? (
+                                                <span className="text-red-600 font-semibold">OCCUPIED</span>
+                                            ) : (
+                                                <span className="text-green-600 font-semibold">FREE</span>
+                                            )}
+                                        </p>
+                                        {spot.occupied && (
+                                            <p className="text-xs text-gray-600 mt-1 truncate">{spot.vehicleNo}</p>
+                                        )}
+                                    </div>
+                                ))}
+                            </div>
+                        </div>
+
+                        {/* Instructions */}
+                        <div className="bg-white rounded-lg shadow-lg p-6 mt-6">
+                            <h3 className="font-bold text-gray-800 mb-3">How to Use:</h3>
+                            <ol className="space-y-2 text-gray-700 text-sm">
+                                <li><span className="font-semibold">Entry:</span> Scan QR code at entry gate → Enter vehicle number → Book your spot</li>
+                                <li><span className="font-semibold">Exit:</span> Scan QR code at exit gate → Enter vehicle number → View fare and pay</li>
+                                <li>Parking rate is ₹{RATE_PER_HOUR} per hour (rounded up to nearest hour)</li>
+                            </ol>
+                        </div>
+                    </div>
+                </div>
+            );
+        };
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<ParkingSystem />);
+    </script>
+</body>
+</html>
